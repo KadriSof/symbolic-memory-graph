@@ -213,21 +213,20 @@ std::vector<Edge> MemoryGraph::getEdges() const {
   return result;
 }
 
-std::optional<std::string>
-MemoryGraph::findEdgeBetween(const std::string &a, const std::string &b) const {
+std::optional<std::string> MemoryGraph::findEdgeId(const std::string &a,
+                                                   const std::string &b) const {
   const auto &adjList = getAdjacencyList(); // builds cache for us if dirty
   auto it = adjList.find(a);
-  if (it == adjList.end()) {
-    return std::nullopt;
-  }
 
-  for (const auto &entry : it->second) {
-    if (entry.neighbor_id == b) {
-      return entry.edge_id;
+  if (it != adjList.end()) {
+    for (const auto &entry : it->second) {
+      if (entry.neighbor_id == b) {
+        return entry.edge_id;
+      }
     }
   }
 
-  return std::nullopt;
+  throw EdgeNotFoundError("No edge found between '" + a + "' and '" + b + "'");
 }
 
 std::vector<Edge> MemoryGraph::getGroupEdges() const {

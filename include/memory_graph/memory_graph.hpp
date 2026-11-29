@@ -55,8 +55,8 @@ public:
   const std::unordered_map<std::string, Edge> &getEdgesRef() const;
 
   // Helpers
-  std::optional<std::string> findEdgeBetween(const std::string &a,
-                                             const std::string &b) const;
+  std::optional<std::string> findEdgeId(const std::string &a,
+                                        const std::string &b) const;
 
   // Traversal
   std::vector<Node> getNeighbors(const std::string &nodeId) const;
