@@ -833,8 +833,8 @@ TEST(MemoryGraphTest, HebbianIntegrationBasic) {
 
   graph.learn({"a", "b"});
 
-  EXPECT_TRUE(graph.hasEdge("hebb_a|b"));
-  EXPECT_GT(graph.getEdge("hebb_a|b").getWeight(), 0.0f);
+  EXPECT_TRUE(graph.hasEdge("hebb_a_b"));
+  EXPECT_GT(graph.getEdge("hebb_a_b").getWeight(), 0.0f);
 }
 
 TEST(MemoryGraphTest, HebbianModeEnforcement) {
