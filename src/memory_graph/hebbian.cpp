@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -25,11 +26,25 @@ const HebbianConfig &HebbianEngine::config() const { return config_; }
 void HebbianEngine::setConfig(const HebbianConfig &config) { config_ = config; }
 
 // Helpers
-std::string HebbianEngine::makePairKey(const std::string &a,
-                                       const std::string &b) const {
-  if (a < b)
-    return a + "|" + b;
-  return b + "|" + a;
+std::pair<std::string, std::string>
+HebbianEngine::getSortedPair(const std::string &a, const std::string &b) const {
+  return (a < b) ? std::make_pair(a, b) : std::make_pair(b, a);
+}
+
+std::string HebbianEngine::makeEdgeId(const std::string &a,
+                                      const std::string &b) const {
+  auto pair = getSortedPair(a, b);
+  return "hebb_" + pair.first + "_" + pair.second;
+}
+
+std::optional<std::string>
+HebbianEngine::findExistingEdgeId(const std::string &a,
+                                  const std::string &b) const {
+  try {
+    return graph_.findEdgeId(a, b);
+  } catch (const EdgeNotFoundError &) {
+    return std::nullopt;
+  }
 }
 
 float HebbianEngine::readConfidence(const Node &node) const {
@@ -79,13 +94,13 @@ void HebbianEngine::fireAll(const std::vector<std::string> &nodeIds,
 // LAW 2 - WIRE (potentiation)
 void HebbianEngine::ensureOrCreateEdge(const std::string &a,
                                        const std::string &b) {
-  std::string key = makePairKey(a, b);
-  std::string edgeId = "hebb_" + key;
+  std::string edgeId = makeEdgeId(a, b);
 
   if (graph_.hasEdge(edgeId))
     return;
 
-  AsymmetricConnections conn(a, b);
+  auto pair = getSortedPair(a, b);
+  AsymmetricConnections conn(pair.first, pair.second);
   nlohmann::json meta = {{"relation", "hebbian"},
                          {"last_potentiated_tick", tick_}};
 
@@ -117,8 +132,8 @@ void HebbianEngine::potentiate() {
       const auto &[b, b_act] = firing_set[j];
 
       // Increment co-activation counter
-      std::string key = makePairKey(a, b);
-      uint32_t &count = coactivation_count_[key];
+      auto pair = getSortedPair(a, b);
+      uint32_t &count = coactivation_count_[pair];
       count++;
 
       // Read confidences
@@ -126,8 +141,8 @@ void HebbianEngine::potentiate() {
       float b_conf = readConfidence(graph_.getNode(b));
 
       // Check if edge exists
-      auto edgeId = graph_.findEdgeBetween(a, b);
-      if (edgeId) {
+      auto edgeIdOpt = findExistingEdgeId(a, b);
+      if (edgeIdOpt) {
         potentiatePair(a, b, a_act, b_act, a_conf, b_conf);
       } else if (count >= config_.wiring_threshold) {
         ensureOrCreateEdge(a, b);
@@ -140,10 +155,11 @@ void HebbianEngine::potentiate() {
 void HebbianEngine::potentiatePair(const std::string &a, const std::string &b,
                                    float a_act, float b_act, float a_conf,
                                    float b_conf) {
-  auto edgeIdOpt = graph_.findEdgeBetween(a, b);
+  auto edgeIdOpt = findExistingEdgeId(a, b);
   if (!edgeIdOpt) {
     return;
   }
+
   Edge &edge = const_cast<Edge &>(graph_.getEdge(*edgeIdOpt));
 
   // Read current weight (apply lazy decay first)
@@ -153,14 +169,7 @@ void HebbianEngine::potentiatePair(const std::string &a, const std::string &b,
   float delta = config_.learning_rate * a_act * b_act * a_conf * b_conf *
                 (config_.max_weight - current_w);
 
-  float new_w = current_w + delta;
-  if (new_w > config_.max_weight) {
-    new_w = config_.max_weight;
-  }
-  if (new_w < 0.0f) {
-    new_w = 0.0f;
-  }
-
+  float new_w = std::clamp(current_w + delta, 0.0f, config_.max_weight);
   edge.setWeight(new_w);
 
   // Update last_potentiated_tick in metadata
@@ -178,7 +187,6 @@ void HebbianEngine::potentiatePair(const std::string &a, const std::string &b,
 }
 
 // LAW 3 - FORGET (decay)
-
 void HebbianEngine::pruneWeakEdges() {
   std::vector<std::string> to_prune;
   for (const auto &[edgeId, edge] : graph_.getEdgesRef()) {
@@ -261,6 +269,7 @@ ActivationResult HebbianEngine::activate(const std::vector<std::string> &seeds,
 
   // Initialize seeds
   std::unordered_map<std::string, float> current_frontier;
+
   for (const auto &seed : seeds) {
     if (!graph_.hasNode(seed)) {
       throw NodeNotFoundError(seed);
@@ -319,15 +328,10 @@ std::vector<std::string> HebbianEngine::consolidate() {
 
   // Find pairs with coactivation >= assembly_threshold
   std::unordered_map<std::string, std::unordered_set<std::string>> strong_pairs;
-  for (const auto &[key, count] : coactivation_count_) {
+  for (const auto &[pair, count] : coactivation_count_) {
     if (count >= config_.assembly_threshold) {
-      // This weak ass separator logic will break the code at some point, but
-      // well..
-      auto sep = key.find('|');
-      std::string a = key.substr(0, sep);
-      std::string b = key.substr(sep + 1);
-      strong_pairs[a].insert(b);
-      strong_pairs[b].insert(a);
+      strong_pairs[pair.first].insert(pair.second);
+      strong_pairs[pair.second].insert(pair.first);
     }
   }
 
@@ -405,8 +409,8 @@ HebbianEngine::getActivations() const {
 
 uint32_t HebbianEngine::getCoactivationCount(const std::string &a,
                                              const std::string &b) const {
-  std::string key = makePairKey(a, b);
-  auto it = coactivation_count_.find(key);
+  auto pair = getSortedPair(a, b);
+  auto it = coactivation_count_.find(pair);
   return (it != coactivation_count_.end()) ? it->second : 0;
 }
 
@@ -419,9 +423,9 @@ ActivationSnapshot HebbianEngine::snapshot() const {
 float HebbianEngine::getEffectiveWeight(const std::string &edgeId) const {
   const Edge &edge = graph_.getEdge(edgeId);
   float stored_w = edge.getWeight();
+  const auto &meta = edge.getMetadata();
 
   // Apply lazy decay based on last_potentiated_tick
-  const auto &meta = edge.getMetadata();
   uint32_t last_tick = tick_;
   if (meta.contains("last_potentiated_tick")) {
     last_tick = meta["last_potentiated_tick"].get<uint32_t>();
@@ -484,8 +488,8 @@ nlohmann::json HebbianEngine::toHebbianJson() const {
 
   // Coactivation counts
   nlohmann::json counts = nlohmann::json::object();
-  for (const auto &[key, count] : coactivation_count_) {
-    counts[key] = count;
+  for (const auto &[pair, count] : coactivation_count_) {
+    counts.push_back({{"a", pair.first}, {"b", pair.second}, {"count", count}});
   }
   state["coactivation_counts"] = counts;
 
@@ -521,9 +525,29 @@ void HebbianEngine::fromHebbianJson(const nlohmann::json &state) {
 
   coactivation_count_.clear();
   if (state.contains("coactivation_counts")) {
-    for (auto it = state["coactivation_counts"].begin();
-         it != state["coactivation_counts"].end(); ++it) {
-      coactivation_count_[it.key()] = it.value().get<uint32_t>();
+    if (state["coactivation_counts"].is_array()) {
+      // New robust format
+      for (const auto &item : state["coactivation_counts"]) {
+        std::string a = item.value("a", "");
+        std::string b = item.value("b", "");
+        uint32_t count = item.value("count", 0u);
+        if (!a.empty() && !b.empty()) {
+          coactivation_count_[getSortedPair(a, b)] = count;
+        }
+      }
+    } else if (state["coactivation_counts"].is_object()) {
+      // Fallback for legacy string-key format (e.g., "a|b": count)
+      for (auto it = state["coactivation_counts"].begin();
+           it != state["coactivation_counts"].end(); ++it) {
+        std::string key = it.key();
+        uint32_t count = it.value().get<uint32_t>();
+        auto sep = key.find('|');
+        if (sep != std::string::npos) {
+          std::string a = key.substr(0, sep);
+          std::string b = key.substr(sep + 1);
+          coactivation_count_[getSortedPair(a, b)] = count;
+        }
+      }
     }
   }
 }

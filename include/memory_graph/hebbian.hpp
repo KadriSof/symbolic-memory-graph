@@ -3,7 +3,9 @@
 #include "memory_graph/node.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -52,6 +54,14 @@ struct ActivationResult {
   std::vector<std::pair<std::string, float>> frontier; // (node_id, activation)
   std::vector<std::string> fired_edges; // edges that were potentiated
   uint32_t tick;
+};
+
+struct PairHash {
+  size_t operator()(const std::pair<std::string, std::string> &p) const {
+    size_t h1 = std::hash<std::string>()(p.first);
+    size_t h2 = std::hash<std::string>()(p.second);
+    return h1 ^ (h2 + 0x9e3779b9 + (h1 << 6) + (h1 >> 2));
+  }
 };
 
 class HebbianEngine {
@@ -146,11 +156,16 @@ private:
   // Transient state (Not persisted in graph topology)
   std::unordered_map<std::string, float> activations_;
   std::unordered_map<std::string, uint32_t> last_fired_tick_;
-  std::unordered_map<std::string, uint32_t> coactivation_count_;
+  std::unordered_map<std::pair<std::string, std::string>, uint32_t, PairHash>
+      coactivation_count_;
   uint32_t tick_ = 0;
 
   // Internal helpers
-  std::string makePairKey(const std::string &a, const std::string &b) const;
+  std::pair<std::string, std::string> getSortedPair(const std::string &a,
+                                                    const std::string &b) const;
+  std::string makeEdgeId(const std::string &a, const std::string &b) const;
+  std::optional<std::string> findExistingEdgeId(const std::string &a,
+                                                const std::string &b) const;
   void potentiatePair(const std::string &a, const std::string &b, float a_act,
                       float b_act, float a_conf, float b_conf);
   void ensureOrCreateEdge(const std::string &a, const std::string &b);
