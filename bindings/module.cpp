@@ -12,6 +12,7 @@ void init_node(py::module_ &m);
 void init_edge_types(py::module_ &m);
 void init_connections_types(py::module_ &m);
 void init_edge(py::module_ &m);
+void init_hebbian(py::module_ &m);
 void init_memory_graph(py::module_ &m);
 void init_exceptions(py::module_ &m);
 void init_traversal(py::module_ &m);
@@ -26,12 +27,14 @@ PYBIND11_MODULE(memory_graph_core, m) {
 
   m.doc() = "MemoryGraph - C++ bindings for Python";
 
-  init_serialization(m);
-  init_traversal(m);
+  // Initialize each component
   init_exceptions(m);
   init_edge_types(m);
   init_connections_types(m);
   init_node(m);
   init_edge(m);
+  init_hebbian(m); // NEW: Hebbian bindings
   init_memory_graph(m);
+  init_traversal(m);
+  init_serialization(m);
 }

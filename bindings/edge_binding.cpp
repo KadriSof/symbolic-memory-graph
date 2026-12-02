@@ -1,11 +1,16 @@
 #include "memory_graph/edge.hpp"
-#include "types_caster.hpp"
+#include "nlohmann/json.hpp"
 #include <cstddef>
+#include <memory>
+#include <pybind11/cast.h>
 #include <pybind11/detail/common.h>
 #include <pybind11/pybind11.h>
+#include <pybind11/pytypes.h>
 #include <pybind11/stl.h>
 #include <string>
 #include <unordered_set>
+
+#include "types_caster.hpp"
 
 namespace py = pybind11;
 
@@ -75,12 +80,20 @@ void init_connections_types(py::module_ &m) {
 
 void init_edge(py::module_ &m) {
   py::class_<memory_graph::Edge>(m, "Edge")
-      .def(py::init<const std::string &, const std::string &,
-                    memory_graph::EdgeType, const memory_graph::Connections &,
-                    float, const nlohmann::json &>(),
+      .def(py::init([](const std::string &id, const std::string &label,
+                       memory_graph::EdgeType type,
+                       const memory_graph::Connections &connections,
+                       float weight, const nlohmann::json &metadata,
+                       bool is_group_edge) {
+             nlohmann::json meta =
+                 metadata.is_null() ? nlohmann::json() : metadata;
+             return std::make_unique<memory_graph::Edge>(
+                 id, label, type, connections, weight, meta, is_group_edge);
+           }),
            py::arg("id"), py::arg("label"), py::arg("type"),
            py::arg("connections"), py::arg("weight") = 1.0f,
-           py::arg_v("metadata", nlohmann::json::object(), "{}"))
+           py::arg("metadata") = py::none(), // Use py::none()
+           py::arg("is_group_edge") = false)
 
       .def("get_id", &memory_graph::Edge::getId)
       .def("get_label", &memory_graph::Edge::getLabel)
