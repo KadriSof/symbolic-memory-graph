@@ -1,8 +1,12 @@
 #include "memory_graph/node.hpp"
+#include <memory>
 #include <pybind11/cast.h>
 #include <pybind11/pybind11.h>
+#include <pybind11/pytypes.h>
 #include <pybind11/stl.h>
 #include <string>
+
+#include "nlohmann/json.hpp"
 
 #include "types_caster.hpp"
 
@@ -10,10 +14,16 @@ namespace py = pybind11;
 
 void init_node(py::module_ &m) {
   py::class_<memory_graph::Node>(m, "Node")
-      .def(py::init<const std::string &, const std::string &,
-                    const nlohmann::json &>(),
+      .def(py::init([](const std::string &id, const std::string &label,
+                       const nlohmann::json &metadata) {
+             // If metadata is py::none(), convert to null json
+             nlohmann::json meta =
+                 metadata.is_null() ? nlohmann::json() : metadata;
+             return std::make_unique<memory_graph::Node>(id, label, meta);
+           }),
            py::arg("id"), py::arg("label"),
-           py::arg_v("metadata", nlohmann::json::object(), "{}"))
+           py::arg("metadata") =
+               py::none()) // Use py::none() instead of nlohmann::json()
 
       .def("get_id", &memory_graph::Node::getId)
       .def("get_label", &memory_graph::Node::getLabel)
