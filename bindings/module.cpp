@@ -1,13 +1,10 @@
 #include <pybind11/detail/common.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/pytypes.h>
-#include <pybind11/stl.h>
-
-#include "types_caster.hpp"
 
 namespace py = pybind11;
 
-// Forward declarations of all binding functions
+// Forward declarations only - DO NOT define these functions here
 void init_node(py::module_ &m);
 void init_edge_types(py::module_ &m);
 void init_connections_types(py::module_ &m);
@@ -27,13 +24,13 @@ PYBIND11_MODULE(memory_graph_core, m) {
 
   m.doc() = "MemoryGraph - C++ bindings for Python";
 
-  // Initialize each component
+  // Initialize all components
   init_exceptions(m);
   init_edge_types(m);
   init_connections_types(m);
   init_node(m);
   init_edge(m);
-  init_hebbian(m); // NEW: Hebbian bindings
+  init_hebbian(m);
   init_memory_graph(m);
   init_traversal(m);
   init_serialization(m);
