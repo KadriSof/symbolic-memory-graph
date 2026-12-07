@@ -1,4 +1,3 @@
-// bindings/serialization_binding.cpp
 #include <pybind11/cast.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
@@ -14,7 +13,6 @@ void init_serialization(py::module_ &m) {
   py::enum_<memory_graph::utils::CompressionType>(m, "CompressionType")
       .value("NONE", memory_graph::utils::CompressionType::NONE)
       .value("ZLIB", memory_graph::utils::CompressionType::ZLIB)
-      .value("LZ4", memory_graph::utils::CompressionType::LZ4)
       .export_values();
 
   py::class_<memory_graph::utils::SerializationOptions>(m,
@@ -56,9 +54,6 @@ void init_serialization(py::module_ &m) {
 
   m.def("decompress", &memory_graph::utils::decompress, py::arg("data"),
         "Decompress binary data");
-
-  m.def("compression_ratio", &memory_graph::utils::compressionRatio,
-        py::arg("original"), py::arg("compressed"), "Get compression ratio");
 
   // Version Management
   m.def("get_version", &memory_graph::utils::getVersion, py::arg("data"),
